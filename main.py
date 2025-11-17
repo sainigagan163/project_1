@@ -2,6 +2,9 @@ import argparse
 import csv
 import math
 import random
+from collections import defaultdict
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence, Tuple
 
@@ -203,10 +206,90 @@ def binary_classification_report(y_true: Sequence[int], y_pred: Sequence[int]) -
     }
 
 
+def generate_visualizations(rows: Sequence[Dict[str, str]], output_dir: Path):
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError:  # pragma: no cover - dependency availability
+        print("matplotlib is not installed; skipping visualization generation.")
+        return
+
+    print(f"Generating visualizations in {output_dir} ...")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Age distribution histogram
+    ages = [float(row["Age"]) for row in rows]
+    plt.figure(figsize=(8, 4.5))
+    plt.hist(ages, bins=20, color="#5DA5DA", edgecolor="black")
+    plt.title("Age Distribution")
+    plt.xlabel("Age (years)")
+    plt.ylabel("Number of Patients")
+    plt.tight_layout()
+    plt.savefig(output_dir / "age_distribution.png", dpi=150)
+    plt.close()
+
+    # Heart disease prevalence across selected categorical features
+    for column in ("Gender", "Smoking", "Physical_Activity"):
+        counts: Dict[str, Dict[str, float]] = defaultdict(lambda: {"total": 0, "positive": 0})
+        for row in rows:
+            value = row[column]
+            counts[value]["total"] += 1
+            if int(row[TARGET_COLUMN]) == 1:
+                counts[value]["positive"] += 1
+        categories = sorted(counts.keys())
+        prevalence = [counts[cat]["positive"] / max(counts[cat]["total"], 1) for cat in categories]
+
+        plt.figure(figsize=(8, 4.5))
+        plt.bar(categories, prevalence, color="#60BD68")
+        plt.title(f"Heart Disease Rate by {column}")
+        plt.ylabel("Share of Patients with Heart Disease")
+        plt.ylim(0, 1)
+        plt.grid(axis="y", linestyle="--", alpha=0.4)
+        plt.tight_layout()
+        plt.savefig(output_dir / f"heart_disease_rate_by_{column.lower()}.png", dpi=150)
+        plt.close()
+
+    # Cholesterol vs. systolic blood pressure scatter plot with risk coloring
+    sample_limit = 2000
+    if len(rows) > sample_limit:
+        rng = random.Random(123)
+        sampled_rows = [rows[idx] for idx in rng.sample(range(len(rows)), sample_limit)]
+    else:
+        sampled_rows = list(rows)
+
+    cholesterol = [float(row["Cholesterol_Total"]) for row in sampled_rows]
+    systolic = [float(row["Systolic_BP"]) for row in sampled_rows]
+    colors = ["#F15854" if int(row[TARGET_COLUMN]) == 1 else "#4D4D4D" for row in sampled_rows]
+
+    plt.figure(figsize=(7, 5))
+    plt.scatter(cholesterol, systolic, c=colors, alpha=0.6, s=16)
+    plt.title("Cholesterol vs. Systolic BP")
+    plt.xlabel("Total Cholesterol (mg/dL)")
+    plt.ylabel("Systolic Blood Pressure (mmHg)")
+    legend_handles = [
+        plt.Line2D([0], [0], marker="o", color="w", label="Heart disease", markerfacecolor="#F15854", markersize=8),
+        plt.Line2D([0], [0], marker="o", color="w", label="No heart disease", markerfacecolor="#4D4D4D", markersize=8),
+    ]
+    plt.legend(handles=legend_handles, frameon=False)
+    plt.tight_layout()
+    plt.savefig(output_dir / "cholesterol_vs_systolic_bp.png", dpi=150)
+    plt.close()
+
+
+def run_pipeline(
+    dataset_path: Path,
+    learning_rate: float,
+    epochs: int,
+    test_size: float,
+    skip_plots: bool,
+    plot_dir: Path,
+):
 def run_pipeline(dataset_path: Path, learning_rate: float, epochs: int, test_size: float):
     print(f"Loading dataset from {dataset_path}")
     rows = load_rows(dataset_path)
     print(f"Loaded {len(rows):,} rows")
+
+    if not skip_plots:
+        generate_visualizations(rows, plot_dir)
 
     train_rows, test_rows = train_test_split(rows, test_size=test_size)
     transformer = FeatureTransformer()
@@ -238,11 +321,30 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=0.1, help="Learning rate for gradient descent")
     parser.add_argument("--epochs", type=int, default=300, help="Number of training epochs")
     parser.add_argument("--test-size", type=float, default=0.2, help="Fraction of data to reserve for testing")
+    parser.add_argument(
+        "--skip-plots",
+        action="store_true",
+        help="Skip visualization generation (useful for automated runs)",
+    )
+    parser.add_argument(
+        "--plot-dir",
+        type=Path,
+        default=Path("plots"),
+        help="Directory where generated plots will be saved",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+    run_pipeline(
+        args.data,
+        args.learning_rate,
+        args.epochs,
+        args.test_size,
+        args.skip_plots,
+        args.plot_dir,
+    )
     run_pipeline(args.data, args.learning_rate, args.epochs, args.test_size)
 
 
