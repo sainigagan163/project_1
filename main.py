@@ -5,6 +5,8 @@ import random
 from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
+from pathlib import Path
+from typing import Dict, Iterable, List, Sequence, Tuple
 
 TARGET_COLUMN = "Heart_Disease"
 NUMERIC_COLUMNS = [
@@ -281,6 +283,7 @@ def run_pipeline(
     skip_plots: bool,
     plot_dir: Path,
 ):
+def run_pipeline(dataset_path: Path, learning_rate: float, epochs: int, test_size: float):
     print(f"Loading dataset from {dataset_path}")
     rows = load_rows(dataset_path)
     print(f"Loaded {len(rows):,} rows")
@@ -342,6 +345,7 @@ def main():
         args.skip_plots,
         args.plot_dir,
     )
+    run_pipeline(args.data, args.learning_rate, args.epochs, args.test_size)
 
 
 if __name__ == "__main__":
